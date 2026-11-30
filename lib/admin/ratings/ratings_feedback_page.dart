@@ -895,7 +895,7 @@ class _RatingSummaryCard extends StatelessWidget {
             height: 36,
 
             decoration: BoxDecoration(
-              color: color.withOpacity(0.10),
+              color: color.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(10),
             ),
 
@@ -1196,7 +1196,7 @@ class _ReviewBadge extends StatelessWidget {
       ),
 
       decoration: BoxDecoration(
-        color: color.withOpacity(0.10),
+        color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
       ),
 

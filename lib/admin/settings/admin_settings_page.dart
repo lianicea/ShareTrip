@@ -331,7 +331,7 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
                   ),
 
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.15),
+                    color: Colors.white.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(20),
                   ),
 
@@ -1054,7 +1054,7 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
         height: 39,
 
         decoration: BoxDecoration(
-          color: iconColor.withOpacity(0.09),
+          color: iconColor.withValues(alpha: 0.09),
           borderRadius: BorderRadius.circular(10),
         ),
 
@@ -1139,7 +1139,7 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
 
       // Compatible with the Flutter version
       // used on your school computer.
-      activeColor: settingsPurple,
+      activeThumbColor: settingsPurple,
 
       onChanged: onChanged,
     );

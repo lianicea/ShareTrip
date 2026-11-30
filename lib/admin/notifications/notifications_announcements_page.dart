@@ -1089,7 +1089,7 @@ class _AnnouncementFormDialogState
                 const SizedBox(height: 8),
 
                 DropdownButtonFormField<String>(
-                  value: selectedAudience,
+                  initialValue: selectedAudience,
 
                   isExpanded: true,
 
@@ -1218,7 +1218,7 @@ class _NotificationSummaryCard extends StatelessWidget {
             height: 36,
 
             decoration: BoxDecoration(
-              color: color.withOpacity(0.10),
+              color: color.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(10),
             ),
 
@@ -1512,7 +1512,7 @@ class _AnnouncementStatusBadge extends StatelessWidget {
       ),
 
       decoration: BoxDecoration(
-        color: color.withOpacity(0.10),
+        color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
       ),
 

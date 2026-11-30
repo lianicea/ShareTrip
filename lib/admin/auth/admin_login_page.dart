@@ -1,7 +1,6 @@
-
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-// FIX: Import the Admin Dashboard page
 import '../dashboard/admin_dashboard_page.dart';
 
 const Color navy = Color(0xFF101027);
@@ -21,7 +20,6 @@ class AdminWelcomePage extends StatelessWidget {
       body: Stack(
         children: [
           const _ShareTripBackground(),
-
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
@@ -30,13 +28,10 @@ class AdminWelcomePage extends StatelessWidget {
                   vertical: 30,
                 ),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: 420,
-                  ),
+                  constraints: const BoxConstraints(maxWidth: 420),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      // SHARETRIP LOGO
                       Container(
                         height: 76,
                         width: 76,
@@ -44,11 +39,10 @@ class AdminWelcomePage extends StatelessWidget {
                           gradient: const LinearGradient(
                             colors: [lightPurple, purple],
                           ),
-                          borderRadius:
-                              BorderRadius.circular(22),
+                          borderRadius: BorderRadius.circular(22),
                           boxShadow: [
                             BoxShadow(
-                              color: purple.withOpacity(0.35),
+                              color: purple.withValues(alpha: 0.35),
                               blurRadius: 20,
                               offset: const Offset(0, 8),
                             ),
@@ -60,21 +54,17 @@ class AdminWelcomePage extends StatelessWidget {
                           size: 38,
                         ),
                       ),
-
                       const SizedBox(height: 26),
-
-                      // TAGLINE
                       Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: 15,
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withOpacity(0.07),
-                          borderRadius:
-                              BorderRadius.circular(30),
+                          color: Colors.white.withValues(alpha: 0.07),
+                          borderRadius: BorderRadius.circular(30),
                           border: Border.all(
-                            color: Colors.white.withOpacity(0.10),
+                            color: Colors.white.withValues(alpha: 0.10),
                           ),
                         ),
                         child: const Text(
@@ -87,10 +77,7 @@ class AdminWelcomePage extends StatelessWidget {
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 14),
-
-                      // APP NAME
                       const Text(
                         'ShareTrip',
                         style: TextStyle(
@@ -99,9 +86,7 @@ class AdminWelcomePage extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-
                       const SizedBox(height: 12),
-
                       const Text(
                         'Safe, affordable campus commutes with '
                         'verified CMDI students and staff.',
@@ -112,25 +97,18 @@ class AdminWelcomePage extends StatelessWidget {
                           height: 1.6,
                         ),
                       ),
-
                       const SizedBox(height: 44),
-
-                      // LOGIN BUTTON
                       SizedBox(
                         width: double.infinity,
                         height: 52,
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
-                              colors: [
-                                lightPurple,
-                                Color(0xFF5919C9),
-                              ],
+                              colors: [lightPurple, Color(0xFF5919C9)],
                             ),
-                            borderRadius:
-                                BorderRadius.circular(13),
+                            borderRadius: BorderRadius.circular(13),
                             border: Border.all(
-                              color: Colors.white.withOpacity(0.9),
+                              color: Colors.white.withValues(alpha: 0.9),
                             ),
                           ),
                           child: ElevatedButton(
@@ -138,8 +116,7 @@ class AdminWelcomePage extends StatelessWidget {
                               Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                  builder: (_) =>
-                                      const AdminLoginPage(),
+                                  builder: (_) => const AdminLoginPage(),
                                 ),
                               );
                             },
@@ -148,8 +125,7 @@ class AdminWelcomePage extends StatelessWidget {
                               foregroundColor: Colors.white,
                               shadowColor: Colors.transparent,
                               shape: RoundedRectangleBorder(
-                                borderRadius:
-                                    BorderRadius.circular(13),
+                                borderRadius: BorderRadius.circular(13),
                               ),
                             ),
                             child: const Text(
@@ -162,9 +138,7 @@ class AdminWelcomePage extends StatelessWidget {
                           ),
                         ),
                       ),
-
                       const SizedBox(height: 58),
-
                       const Text(
                         'CMDI Main Campus · Bay, Laguna',
                         style: TextStyle(
@@ -185,31 +159,26 @@ class AdminWelcomePage extends StatelessWidget {
 }
 
 // ==========================================
-// ADMIN LOGIN PAGE
+// ADMIN LOGIN PAGE — SUPABASE AUTH
 // ==========================================
 
 class AdminLoginPage extends StatefulWidget {
   const AdminLoginPage({super.key});
 
   @override
-  State<AdminLoginPage> createState() =>
-      _AdminLoginPageState();
+  State<AdminLoginPage> createState() => _AdminLoginPageState();
 }
 
 class _AdminLoginPageState extends State<AdminLoginPage> {
   final _formKey = GlobalKey<FormState>();
-
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
 
+  final SupabaseClient _supabase = Supabase.instance.client;
+
   bool obscurePassword = true;
-
+  bool _isLoading = false;
   String? errorMessage;
-
-  // TEMPORARY DEMO CREDENTIALS
-  // Firebase authentication will replace these later.
-  static const String demoEmail = 'admin@sharetrip.com';
-  static const String demoPassword = '123456';
 
   @override
   void dispose() {
@@ -218,31 +187,97 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
     super.dispose();
   }
 
-  // LOGIN FUNCTION
-  void login() {
-    if (!_formKey.currentState!.validate()) {
+  Future<void> login() async {
+    if (_isLoading || !_formKey.currentState!.validate()) {
       return;
     }
 
     final email = emailController.text.trim().toLowerCase();
     final password = passwordController.text;
 
-    // Check demo credentials
-    if (email != demoEmail ||
-        password != demoPassword) {
-      setState(() {
-        errorMessage = 'Incorrect email or password.';
-      });
-      return;
-    }
+    setState(() {
+      _isLoading = true;
+      errorMessage = null;
+    });
 
-    // Open Admin Dashboard
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (_) => const AdminDashboardPage(),
-      ),
-    );
+    var authenticationSucceeded = false;
+
+    try {
+      final authResponse = await _supabase.auth.signInWithPassword(
+        email: email,
+        password: password,
+      );
+
+      final user = authResponse.user;
+      if (user == null) {
+        throw const AuthException('Sign-in did not return a user account.');
+      }
+      authenticationSucceeded = true;
+
+      // Only accounts whose public.profiles.role is "admin" may enter.
+      final profile = await _supabase
+          .from('profiles')
+          .select('role')
+          .eq('id', user.id)
+          .maybeSingle();
+
+      final role = (profile?['role'] ?? '').toString().trim().toLowerCase();
+      if (role != 'admin') {
+        await _supabase.auth.signOut();
+        authenticationSucceeded = false;
+
+        if (!mounted) return;
+        setState(() {
+          errorMessage = profile == null
+              ? 'Admin profile was not found. Contact the system administrator.'
+              : 'Access denied. This account is not registered as an admin.';
+        });
+        return;
+      }
+
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const AdminDashboardPage(),
+        ),
+      );
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        errorMessage = error.message.isEmpty
+            ? 'Unable to sign in. Check your email and password.'
+            : error.message;
+      });
+    } on PostgrestException catch (error) {
+      if (authenticationSucceeded) {
+        try {
+          await _supabase.auth.signOut();
+        } catch (_) {
+          // Keep the original profile-query error for the user.
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        errorMessage = 'Unable to verify admin access: ${error.message}';
+      });
+    } catch (error) {
+      if (authenticationSucceeded) {
+        try {
+          await _supabase.auth.signOut();
+        } catch (_) {
+          // Keep the original error for display.
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        errorMessage = 'Login failed. Please try again. ($error)';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
@@ -251,44 +286,36 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
       body: Stack(
         children: [
           const _ShareTripBackground(),
-
           SafeArea(
             child: Center(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(
-                    maxWidth: 420,
-                  ),
+                  constraints: const BoxConstraints(maxWidth: 420),
                   child: Form(
                     key: _formKey,
                     child: Column(
-                      crossAxisAlignment:
-                          CrossAxisAlignment.stretch,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        // BACK BUTTON
                         Align(
                           alignment: Alignment.centerLeft,
                           child: IconButton(
-                            onPressed: () =>
-                                Navigator.pop(context),
+                            onPressed: _isLoading
+                                ? null
+                                : () => Navigator.pop(context),
                             icon: const Icon(
                               Icons.arrow_back,
                               color: Colors.white,
                             ),
                           ),
                         ),
-
                         const SizedBox(height: 25),
-
                         const Icon(
                           Icons.admin_panel_settings_rounded,
                           size: 65,
                           color: Color(0xFF986BFF),
                         ),
-
                         const SizedBox(height: 20),
-
                         const Text(
                           'Welcome Back!',
                           textAlign: TextAlign.center,
@@ -298,9 +325,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-
                         const SizedBox(height: 8),
-
                         const Text(
                           'Sign in to your ShareTrip Admin account.',
                           textAlign: TextAlign.center,
@@ -309,10 +334,7 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                             fontSize: 13,
                           ),
                         ),
-
                         const SizedBox(height: 38),
-
-                        // EMAIL LABEL
                         const Text(
                           'Email Address',
                           style: TextStyle(
@@ -320,40 +342,30 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-
                         const SizedBox(height: 10),
-
-                        // EMAIL FIELD
                         TextFormField(
                           controller: emailController,
-                          keyboardType:
-                              TextInputType.emailAddress,
-                          style: const TextStyle(
-                            color: Colors.white,
-                          ),
+                          enabled: !_isLoading,
+                          keyboardType: TextInputType.emailAddress,
+                          textInputAction: TextInputAction.next,
+                          autocorrect: false,
+                          style: const TextStyle(color: Colors.white),
                           decoration: _inputDecoration(
                             'Enter your email',
                             Icons.email_outlined,
                           ),
                           validator: (value) {
-                            if (value == null ||
-                                value.trim().isEmpty) {
+                            if (value == null || value.trim().isEmpty) {
                               return 'Email is required.';
                             }
-
-                            if (!RegExp(
-                              r'^[^@\s]+@[^@\s]+\.[^@\s]+$',
-                            ).hasMatch(value.trim())) {
+                            if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$')
+                                .hasMatch(value.trim())) {
                               return 'Enter a valid email.';
                             }
-
                             return null;
                           },
                         ),
-
                         const SizedBox(height: 22),
-
-                        // PASSWORD LABEL
                         const Text(
                           'Password',
                           style: TextStyle(
@@ -361,90 +373,87 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
                             fontWeight: FontWeight.w600,
                           ),
                         ),
-
                         const SizedBox(height: 10),
-
-                        // PASSWORD FIELD
                         TextFormField(
                           controller: passwordController,
+                          enabled: !_isLoading,
                           obscureText: obscurePassword,
-                          style: const TextStyle(
-                            color: Colors.white,
-                          ),
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => login(),
+                          style: const TextStyle(color: Colors.white),
                           decoration: _inputDecoration(
                             'Enter your password',
                             Icons.lock_outline,
                           ).copyWith(
                             suffixIcon: IconButton(
+                              tooltip: obscurePassword
+                                  ? 'Show password'
+                                  : 'Hide password',
                               icon: Icon(
                                 obscurePassword
                                     ? Icons.visibility_off
                                     : Icons.visibility,
                                 color: Colors.white70,
                               ),
-                              onPressed: () {
-                                setState(() {
-                                  obscurePassword =
-                                      !obscurePassword;
-                                });
-                              },
+                              onPressed: _isLoading
+                                  ? null
+                                  : () {
+                                      setState(() {
+                                        obscurePassword = !obscurePassword;
+                                      });
+                                    },
                             ),
                           ),
                           validator: (value) {
-                            if (value == null ||
-                                value.isEmpty) {
+                            if (value == null || value.isEmpty) {
                               return 'Password is required.';
                             }
-
                             return null;
                           },
                         ),
-
-                        const SizedBox(height: 12),
-
-
-
-                        const SizedBox(height: 12),
-
-                        const SizedBox(height: 25),
-
-                        // ERROR MESSAGE
+                        const SizedBox(height: 22),
                         if (errorMessage != null) ...[
-                        Text(
+                          Text(
                             errorMessage!,
                             textAlign: TextAlign.center,
                             style: const TextStyle(
-                            color: Colors.redAccent,
-                            fontSize: 13,
+                              color: Colors.redAccent,
+                              fontSize: 13,
                             ),
-                        ),
-                        const SizedBox(height: 15),
+                          ),
+                          const SizedBox(height: 15),
                         ],
-
-                        // LOGIN BUTTON
                         SizedBox(
-                        height: 52,
-                        child: ElevatedButton(
-                            onPressed: login,
+                          height: 52,
+                          child: ElevatedButton(
+                            onPressed: _isLoading ? null : login,
                             style: ElevatedButton.styleFrom(
-                            backgroundColor: purple,
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
+                              backgroundColor: purple,
+                              foregroundColor: Colors.white,
+                              disabledBackgroundColor: purple.withValues(alpha: 0.55),
+                              shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(13),
+                              ),
                             ),
-                            ),
-                            child: const Text(
-                            'LOG IN',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 15,
-                            ),
-                            ),
+                            child: _isLoading
+                                ? const SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const Text(
+                                    'LOG IN',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 15,
+                                    ),
+                                  ),
+                          ),
                         ),
-                        ),
-
                         const SizedBox(height: 30),
-
                         const Text(
                           'ShareTrip Administrator Portal',
                           textAlign: TextAlign.center,
@@ -465,41 +474,31 @@ class _AdminLoginPageState extends State<AdminLoginPage> {
     );
   }
 
-  // TEXT FIELD DESIGN
-  InputDecoration _inputDecoration(
-    String hint,
-    IconData icon,
-  ) {
+  InputDecoration _inputDecoration(String hint, IconData icon) {
     return InputDecoration(
       hintText: hint,
       hintStyle: const TextStyle(
         color: Colors.white54,
         fontSize: 14,
       ),
-      prefixIcon: Icon(
-        icon,
-        color: Colors.white70,
-      ),
+      prefixIcon: Icon(icon, color: Colors.white70),
       filled: true,
-      fillColor: Colors.white.withOpacity(0.07),
+      fillColor: Colors.white.withValues(alpha: 0.07),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(
-          color: Colors.white.withOpacity(0.15),
+          color: Colors.white.withValues(alpha: 0.15),
         ),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide(
-          color: Colors.white.withOpacity(0.15),
+          color: Colors.white.withValues(alpha: 0.15),
         ),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(
-          color: lightPurple,
-          width: 1.5,
-        ),
+        borderSide: const BorderSide(color: lightPurple, width: 1.5),
       ),
     );
   }
@@ -532,7 +531,6 @@ class _ShareTripBackground extends StatelessWidget {
             ),
             child: SizedBox.expand(),
           ),
-
           Positioned(
             top: -105,
             right: -110,
@@ -542,12 +540,11 @@ class _ShareTripBackground extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.05),
+                  color: Colors.white.withValues(alpha: 0.05),
                 ),
               ),
             ),
           ),
-
           Positioned(
             bottom: -145,
             left: -115,
@@ -557,7 +554,7 @@ class _ShareTripBackground extends StatelessWidget {
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.05),
+                  color: Colors.white.withValues(alpha: 0.05),
                 ),
               ),
             ),

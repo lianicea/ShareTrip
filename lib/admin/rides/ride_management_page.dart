@@ -938,7 +938,7 @@ class _RideSummaryCard extends StatelessWidget {
             height: 36,
 
             decoration: BoxDecoration(
-              color: color.withOpacity(0.10),
+              color: color.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(10),
             ),
 
@@ -1200,12 +1200,12 @@ class _RideCard extends StatelessWidget {
 
               const SizedBox(height: 10),
 
-              Align(
+              const Align(
                 alignment: Alignment.centerRight,
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
+                    Text(
                       'View Ride Details',
                       style: TextStyle(
                         color: _ridePurple,
@@ -1214,9 +1214,9 @@ class _RideCard extends StatelessWidget {
                       ),
                     ),
 
-                    const SizedBox(width: 3),
+                    SizedBox(width: 3),
 
-                    const Icon(
+                    Icon(
                       Icons.chevron_right,
                       color: _ridePurple,
                       size: 18,
@@ -1254,7 +1254,7 @@ class _RideStatusBadge extends StatelessWidget {
       ),
 
       decoration: BoxDecoration(
-        color: color.withOpacity(0.10),
+        color: color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
       ),
 

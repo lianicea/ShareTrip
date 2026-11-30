@@ -463,7 +463,7 @@ class _ReportsAnalyticsPageState
                 const SizedBox(height: 10),
 
                 DropdownButtonFormField<String>(
-                  value: selectedPeriod,
+                  initialValue: selectedPeriod,
                   isExpanded: true,
 
                   decoration: InputDecoration(
@@ -893,7 +893,7 @@ class _AnalyticsSummaryCard extends StatelessWidget {
             height: 36,
 
             decoration: BoxDecoration(
-              color: color.withOpacity(0.10),
+              color: color.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(10),
             ),
 
@@ -1039,9 +1039,9 @@ class _DailyRideChart extends StatelessWidget {
                         width: 25,
                         height: barHeight,
 
-                        decoration: BoxDecoration(
+                        decoration: const BoxDecoration(
                           color: analyticsPurple,
-                          borderRadius: const BorderRadius.vertical(
+                          borderRadius: BorderRadius.vertical(
                             top: Radius.circular(5),
                           ),
                         ),

@@ -899,7 +899,7 @@ class _RouteFormDialogState extends State<RouteFormDialog> {
 
                   value: isActive,
 
-                  activeColor: routePurple,
+                  activeThumbColor: routePurple,
 
                   onChanged: (value) {
                     setState(() {
@@ -984,7 +984,7 @@ class _RouteSummaryCard extends StatelessWidget {
             height: 36,
 
             decoration: BoxDecoration(
-              color: color.withOpacity(0.10),
+              color: color.withValues(alpha: 0.10),
               borderRadius: BorderRadius.circular(10),
             ),
 
@@ -1117,7 +1117,7 @@ class _RouteCard extends StatelessWidget {
                 ),
 
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.10),
+                  color: color.withValues(alpha: 0.10),
                   borderRadius: BorderRadius.circular(20),
                 ),
 
@@ -1227,7 +1227,7 @@ class _RouteCard extends StatelessWidget {
 
               Switch(
                 value: route.isActive,
-                activeColor: routePurple,
+                activeThumbColor: routePurple,
                 onChanged: onStatusChanged,
                 ),
 
