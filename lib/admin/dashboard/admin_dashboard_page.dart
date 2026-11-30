@@ -4,7 +4,6 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 const Color _navy = Color(0xFF101027);
 const Color _purple = Color(0xFF6935DC);
-const Color _lightPurple = Color(0xFF8555F5);
 const Color _pageBackground = Color(0xFFF6F5FA);
 const Color _textMuted = Color(0xFF77758A);
 
@@ -236,15 +235,21 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
         color: _purple,
         onRefresh: _loadDashboard,
         child: _loading && _summary.isEmpty
-            ? const ListView(
-                physics: AlwaysScrollableScrollPhysics(),
-                children: [
-                  SizedBox(height: 240),
-                  Center(child: CircularProgressIndicator(color: _purple)),
-                  SizedBox(height: 16),
-                  Center(child: Text('Loading ShareTrip data...')),
-                ],
-              )
+            ? ListView(
+    physics: const AlwaysScrollableScrollPhysics(),
+    children: const [
+      SizedBox(height: 240),
+      Center(
+        child: CircularProgressIndicator(
+          color: _purple,
+        ),
+      ),
+      SizedBox(height: 16),
+      Center(
+        child: Text('Loading ShareTrip data...'),
+      ),
+    ],
+  )
             : _error != null && _summary.isEmpty
                 ? _buildErrorState()
                 : _buildDashboard(userEmail),
