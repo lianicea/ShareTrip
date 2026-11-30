@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const Color reportPurple = Color(0xFF6935DC);
 const Color reportBackground = Color(0xFFF7F6FC);
@@ -70,143 +71,30 @@ class _ComplaintsSafetyReportsPageState
   String searchQuery = '';
 
   // ==========================================
-  // DEMO REPORT RECORDS
-  // ==========================================
-
-  final List<AdminReport> reports = [
-    AdminReport(
-      id: 'REPORT-001',
-      category: 'Safety Reports',
-      title: 'Unsafe Driving',
-      description:
-          'The driver was driving too fast during the trip. '
-          'The student felt uncomfortable and unsafe.',
-      reporterName: 'Juan Dela Cruz',
-      reportedUserName: 'Mark Santos',
-      date: 'November 18, 2026',
-      location: 'CMDI Main Campus to Bay Public Market',
-      relatedRide: 'RIDE-001',
-      evidenceDescription: 'No evidence attached.',
-      status: 'Open',
-    ),
-
-    AdminReport(
-      id: 'REPORT-002',
-      category: 'User Complaints',
-      title: 'Driver Arrived Late',
-      description:
-          'The driver arrived later than the agreed pickup time.',
-      reporterName: 'Maria Reyes',
-      reportedUserName: 'Carlo Mendoza',
-      date: 'November 17, 2026',
-      location: 'Bay Public Market',
-      relatedRide: 'RIDE-002',
-      status: 'Under Review',
-    ),
-
-    AdminReport(
-      id: 'REPORT-003',
-      category: 'Reported Chats',
-      title: 'Inappropriate Message',
-      description:
-          'A user reported a message received through the in-app chat.',
-      reporterName: 'Ana Santos',
-      reportedUserName: 'James Garcia',
-      date: 'November 16, 2026',
-      location: 'In-App Chat',
-      relatedRide: 'RIDE-003',
-      reportedMessage:
-          'This is a sample reported message for moderation.',
-      evidenceDescription: 'Reported message available for review.',
-      status: 'Open',
-    ),
-
-    AdminReport(
-      id: 'REPORT-004',
-      category: 'Lost & Found',
-      title: 'Lost Student Wallet',
-      description:
-          'A student reported a missing wallet after completing a ride.',
-      reporterName: 'Peter Cruz',
-      reportedUserName: 'Mark Santos',
-      date: 'November 15, 2026',
-      location: 'CMDI Main Campus',
-      relatedRide: 'RIDE-004',
-      itemType: 'Lost Item',
-      evidenceDescription: 'Black wallet with student ID.',
-      status: 'Open',
-    ),
-
-    AdminReport(
-      id: 'REPORT-005',
-      category: 'Safety Reports',
-      title: 'Harassment Complaint',
-      description:
-          'A student reported inappropriate behavior during a ride.',
-      reporterName: 'Sofia Garcia',
-      reportedUserName: 'Carlo Mendoza',
-      date: 'November 14, 2026',
-      location: 'Bay, Laguna',
-      relatedRide: 'RIDE-005',
-      status: 'Under Review',
-    ),
-
-    AdminReport(
-      id: 'REPORT-006',
-      category: 'User Complaints',
-      title: 'Incorrect Fare Charged',
-      description:
-          'The student reported that the fare collected was '
-          'different from the agreed amount.',
-      reporterName: 'Daniel Reyes',
-      reportedUserName: 'James Garcia',
-      date: 'November 13, 2026',
-      location: 'Bay Public Market',
-      relatedRide: 'RIDE-006',
-      status: 'Resolved',
-      resolutionNote: 'Fare concern reviewed and resolved.',
-    ),
-
-    AdminReport(
-      id: 'REPORT-007',
-      category: 'Lost & Found',
-      title: 'Found School ID',
-      description:
-          'A driver reported finding a school ID inside the vehicle.',
-      reporterName: 'Mark Santos',
-      date: 'November 12, 2026',
-      location: 'CMDI Main Campus',
-      relatedRide: 'RIDE-007',
-      itemType: 'Found Item',
-      evidenceDescription: 'School ID reported by the driver.',
-      status: 'Open',
-    ),
-
-    AdminReport(
-      id: 'REPORT-008',
-      category: 'Reported Chats',
-      title: 'Offensive Chat Message',
-      description:
-          'A message was reported for inappropriate language.',
-      reporterName: 'Maria Reyes',
-      reportedUserName: 'Peter Cruz',
-      date: 'November 11, 2026',
-      location: 'In-App Chat',
-      relatedRide: 'RIDE-008',
-      reportedMessage:
-          'Sample message flagged by the reporting user.',
-      status: 'Resolved',
-      resolutionNote: 'Reported message reviewed by Admin.',
-    ),
-  ];
+  final List<AdminReport> reports = [];
+  bool _loading = true;
+  String? _loadError;
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
+  void initState() { super.initState(); _loadReports(); }
+
+  Future<void> _loadReports() async {
+    try {
+      final db = Supabase.instance.client;
+      final rows = await db.from('complaints').select('id,reporter_id,ride_id,subject,description,status,admin_notes,created_at');
+      final ids = rows.map((row) => row['reporter_id'] as String).toSet().toList();
+      final people = ids.isEmpty ? <dynamic>[] : await db.from('profiles').select('id,full_name').inFilter('id', ids);
+      final names = {for (final person in people) person['id']: person['full_name'] ?? 'User'};
+      final loaded = rows.map<AdminReport>((row) {
+        final raw = '${row['status']}'.toLowerCase();
+        final status = raw == 'resolved' ? 'Resolved' : raw == 'in_review' ? 'Under Review' : raw == 'dismissed' ? 'Dismissed' : 'Open';
+        final date = DateTime.tryParse('${row['created_at']}')?.toLocal().toString().split(' ').first ?? '';
+        return AdminReport(id: '${row['id']}', category: 'User Complaints', title: '${row['subject']}', description: '${row['description']}', reporterName: '${names[row['reporter_id']] ?? 'User'}', date: date, location: 'Not provided', relatedRide: '${row['ride_id'] ?? 'N/A'}', status: status, resolutionNote: '${row['admin_notes'] ?? ''}');
+      }).toList();
+      if (!mounted) return; setState(() { reports..clear()..addAll(loaded); _loading = false; _loadError = null; });
+    } catch (e) { if (!mounted) return; setState(() { _loading = false; _loadError = e.toString(); }); }
   }
 
-  // ==========================================
   // SUMMARY COUNTS
   // ==========================================
 
@@ -405,13 +293,11 @@ class _ComplaintsSafetyReportsPageState
 
     if (confirmed != true || !mounted) return;
 
-    setState(() {
-      report.status = newStatus;
-
-      if (newStatus == 'Resolved') {
-        report.resolutionNote = resolutionNote;
-      }
-    });
+    try {
+      final dbStatus = newStatus == 'Resolved' ? 'resolved' : newStatus == 'Under Review' ? 'in_review' : 'open';
+      await Supabase.instance.client.from('complaints').update({'status': dbStatus, 'admin_notes': resolutionNote.isEmpty ? null : resolutionNote, 'reviewed_by': Supabase.instance.client.auth.currentUser?.id, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', report.id);
+      if (!mounted) return; setState(() { report.status = newStatus; report.resolutionNote = resolutionNote; });
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not update complaint: $e'))); return; }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -597,7 +483,7 @@ class _ComplaintsSafetyReportsPageState
                     const SizedBox(height: 6),
 
                     const Text(
-                      'Only the specifically reported message is shown in this demo.',
+                      'Message attachments are not included in the current complaints table.',
                       style: TextStyle(
                         color: Colors.grey,
                         fontSize: 10,
@@ -793,6 +679,8 @@ class _ComplaintsSafetyReportsPageState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (_loading) const LinearProgressIndicator(),
+                if (_loadError != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Database error: ${_loadError}', style: const TextStyle(color: Colors.red))),
                 const Text(
                   'Manage Reports',
                   style: TextStyle(

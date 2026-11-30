@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const Color settingsPurple = Color(0xFF6935DC);
 const Color settingsBackground = Color(0xFFF7F6FC);
@@ -17,17 +18,44 @@ class AdminSettingsPage extends StatefulWidget {
 }
 
 class _AdminSettingsPageState extends State<AdminSettingsPage> {
-  // DEMO ADMIN INFORMATION
+  String adminName = 'Loading administrator...';
+  String adminEmail = '';
+  String adminPhone = '';
+  bool _profileLoading = true;
 
-  String adminName = 'System Administrator';
-  String adminEmail = 'admin@sharetrip.com';
-  String adminPhone = '09123456789';
+  @override
+  void initState() { super.initState(); _loadProfile(); }
+
+  Future<void> _loadProfile() async {
+    try {
+      final client = Supabase.instance.client;
+      final user = client.auth.currentUser;
+      if (user == null) throw Exception('Not signed in');
+      final row = await client.from('profiles').select('full_name,email,details').eq('id', user.id).single();
+      final details = (row['details'] as Map?)?.cast<String,dynamic>() ?? {};
+      if (!mounted) return;
+      setState(() { adminName = '${row['full_name'] ?? ''}'; adminEmail = '${row['email'] ?? user.email ?? ''}'; adminPhone = '${details['phone'] ?? ''}'; pushNotifications = details['admin_push_notifications'] as bool? ?? true; emailNotifications = details['admin_email_notifications'] as bool? ?? false; soundAlerts = details['admin_sound_alerts'] as bool? ?? true; _profileLoading = false; });
+    } catch (e) { if (mounted) setState(() { _profileLoading = false; }); }
+  }
 
   // ACCOUNT PREFERENCES
 
   bool pushNotifications = true;
   bool emailNotifications = false;
   bool soundAlerts = true;
+
+  Future<void> _savePreference(String key, bool value) async {
+    final client = Supabase.instance.client;
+    final user = client.auth.currentUser;
+    if (user == null) return;
+    try {
+      final row = await client.from('profiles').select('details').eq('id', user.id).single();
+      final details = (row['details'] as Map?)?.cast<String, dynamic>() ?? {};
+      await client.from('profiles').update({'details': {...details, key: value}, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', user.id);
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not save preference: $e')));
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -126,9 +154,8 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
                             'Receive system notification alerts',
                         value: pushNotifications,
                         onChanged: (value) {
-                          setState(() {
-                            pushNotifications = value;
-                          });
+                          setState(() { pushNotifications = value; });
+                          _savePreference('admin_push_notifications', value);
                         },
                       ),
 
@@ -141,9 +168,8 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
                             'Receive announcements through email',
                         value: emailNotifications,
                         onChanged: (value) {
-                          setState(() {
-                            emailNotifications = value;
-                          });
+                          setState(() { emailNotifications = value; });
+                          _savePreference('admin_email_notifications', value);
                         },
                       ),
 
@@ -156,9 +182,8 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
                             'Enable notification sounds',
                         value: soundAlerts,
                         onChanged: (value) {
-                          setState(() {
-                            soundAlerts = value;
-                          });
+                          setState(() { soundAlerts = value; });
+                          _savePreference('admin_sound_alerts', value);
                         },
                       ),
                     ],
@@ -452,7 +477,7 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
                   const SizedBox(height: 10),
 
                   const Text(
-                    'Demo only: profile changes are not saved to a database.',
+                    'Profile changes are saved to your ShareTrip account.',
                     style: TextStyle(
                       color: Colors.grey,
                       fontSize: 10,
@@ -511,11 +536,22 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
     );
 
     if (result == true && mounted) {
-      setState(() {
-        adminName = nameController.text.trim();
-        adminEmail = emailController.text.trim();
-        adminPhone = phoneController.text.trim();
-      });
+      try {
+        final client = Supabase.instance.client;
+        final user = client.auth.currentUser;
+        if (user == null) throw Exception('Not signed in');
+        final existing = await client.from('profiles').select('details').eq('id', user.id).single();
+        final details = (existing['details'] as Map?)?.cast<String, dynamic>() ?? {};
+        final nextEmail = emailController.text.trim();
+        if (nextEmail != (user.email ?? '')) {
+          await client.auth.updateUser(UserAttributes(email: nextEmail));
+        }
+        await client.from('profiles').update({'full_name': nameController.text.trim(), 'email': nextEmail, 'details': {...details, 'phone': phoneController.text.trim()}, 'updated_at': DateTime.now().toUtc().toIso8601String()}).eq('id', user.id);
+        setState(() { adminName = nameController.text.trim(); adminEmail = nextEmail; adminPhone = phoneController.text.trim(); });
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Profile save failed: $e')));
+        nameController.dispose(); emailController.dispose(); phoneController.dispose(); return;
+      }
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -697,13 +733,7 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
 
                       const SizedBox(height: 8),
 
-                      const Text(
-                        'Demo only: actual password changes require Firebase Authentication.',
-                        style: TextStyle(
-                          color: Colors.orange,
-                          fontSize: 10,
-                        ),
-                      ),
+                      const Text('Password updates are secured by Supabase Authentication.', style: TextStyle(color: Colors.grey, fontSize: 10)),
                     ],
                   ),
                 ),
@@ -776,13 +806,16 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
     );
 
     if (result == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Demo validation successful. Connect Firebase to change the actual password.',
-          ),
-        ),
-      );
+      try {
+        final client = Supabase.instance.client;
+        final user = client.auth.currentUser;
+        if (user == null || user.email == null) throw Exception('No authenticated account');
+        await client.auth.signInWithPassword(email: user.email!, password: currentPasswordController.text);
+        await client.auth.updateUser(UserAttributes(password: newPasswordController.text));
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Password updated successfully.')));
+      } catch (e) {
+        if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Password update failed: $e')));
+      }
     }
 
     currentPasswordController.dispose();
@@ -795,33 +828,7 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
   // ==========================================
 
   void showActivityLogs() {
-    final activities = [
-      {
-        'title': 'Admin opened Dashboard',
-        'date': 'November 18, 2026 · 10:30 AM',
-        'icon': Icons.dashboard_outlined,
-      },
-      {
-        'title': 'Viewed User Management',
-        'date': 'November 18, 2026 · 10:20 AM',
-        'icon': Icons.people_outline,
-      },
-      {
-        'title': 'Reviewed Driver Verification',
-        'date': 'November 18, 2026 · 10:10 AM',
-        'icon': Icons.verified_user_outlined,
-      },
-      {
-        'title': 'Viewed Ride Management',
-        'date': 'November 18, 2026 · 09:55 AM',
-        'icon': Icons.directions_car_outlined,
-      },
-      {
-        'title': 'Opened Admin Settings',
-        'date': 'November 18, 2026 · 09:45 AM',
-        'icon': Icons.settings_outlined,
-      },
-    ];
+    const activities = <Map<String, Object>>[];
 
     showDialog(
       context: context,
@@ -929,7 +936,7 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
                 const SizedBox(height: 8),
 
                 const Text(
-                  'Sample activities only. Actual audit logs require backend integration.',
+                  'No audit-log table is configured in this Supabase project yet.',
                   style: TextStyle(
                     color: Colors.grey,
                     fontSize: 10,
@@ -1002,9 +1009,9 @@ class _AdminSettingsPageState extends State<AdminSettingsPage> {
 
     if (confirmed != true || !mounted) return;
 
-    // Return to the initial Welcome Screen.
-    // This is demo navigation, not Firebase sign-out.
-
+    // End the authenticated Supabase session.
+    await Supabase.instance.client.auth.signOut();
+    if (!mounted) return;
     Navigator.of(context).popUntil(
       (route) => route.isFirst,
     );

@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const Color _ridePurple = Color(0xFF6935DC);
 const Color _rideBackground = Color(0xFFF7F6FC);
@@ -61,100 +62,41 @@ class _RideManagementPageState
   String searchQuery = '';
 
   // ==========================================
-  // DEMO RIDE RECORDS
-  // ==========================================
+  final List<RideRecord> rides = [];
+  bool _loading = true;
+  String? _loadError;
 
-  final List<RideRecord> rides = [
-    RideRecord(
-      id: 'RIDE-001',
-      studentName: 'Juan Dela Cruz',
-      driverName: 'Mark Santos',
-      pickup: 'CMDI Main Campus',
-      destination: 'Bay Public Market',
-      date: 'November 18, 2026',
-      time: '10:30 AM',
-      vehicle: 'Toyota Vios 2022',
-      plateNumber: 'ABC 1234',
-      passengers: 1,
-      fare: 45.00,
-      status: 'Active',
-    ),
+  @override
+  void initState() { super.initState(); _loadRides(); }
 
-    RideRecord(
-      id: 'RIDE-002',
-      studentName: 'Maria Reyes',
-      driverName: 'Carlo Mendoza',
-      pickup: 'Bay Public Market',
-      destination: 'CMDI Main Campus',
-      date: 'November 18, 2026',
-      time: '11:30 AM',
-      vehicle: 'Honda Click 125i',
-      plateNumber: 'XYZ 5678',
-      passengers: 1,
-      fare: 35.00,
-      status: 'Upcoming',
-    ),
-
-    RideRecord(
-      id: 'RIDE-003',
-      studentName: 'Ana Santos',
-      driverName: 'James Garcia',
-      pickup: 'CMDI Main Campus',
-      destination: 'Bay Church',
-      date: 'November 17, 2026',
-      time: '08:00 AM',
-      vehicle: 'Mitsubishi Mirage',
-      plateNumber: 'DEF 9012',
-      passengers: 1,
-      fare: 40.00,
-      status: 'Completed',
-    ),
-
-    RideRecord(
-      id: 'RIDE-004',
-      studentName: 'Peter Cruz',
-      driverName: 'Mark Santos',
-      pickup: 'Bay Public Market',
-      destination: 'CMDI Main Campus',
-      date: 'November 17, 2026',
-      time: '09:00 AM',
-      vehicle: 'Toyota Vios 2022',
-      plateNumber: 'ABC 1234',
-      passengers: 1,
-      fare: 45.00,
-      status: 'Cancelled',
-    ),
-
-    RideRecord(
-      id: 'RIDE-005',
-      studentName: 'Sofia Garcia',
-      driverName: 'Carlo Mendoza',
-      pickup: 'Bay Church',
-      destination: 'CMDI Main Campus',
-      date: 'November 19, 2026',
-      time: '07:30 AM',
-      vehicle: 'Honda Click 125i',
-      plateNumber: 'XYZ 5678',
-      passengers: 1,
-      fare: 30.00,
-      status: 'Upcoming',
-    ),
-
-    RideRecord(
-      id: 'RIDE-006',
-      studentName: 'Daniel Reyes',
-      driverName: 'James Garcia',
-      pickup: 'CMDI Main Campus',
-      destination: 'Bay Public Market',
-      date: 'November 18, 2026',
-      time: '01:00 PM',
-      vehicle: 'Mitsubishi Mirage',
-      plateNumber: 'DEF 9012',
-      passengers: 2,
-      fare: 50.00,
-      status: 'Active',
-    ),
-  ];
+  Future<void> _loadRides() async {
+    try {
+      final db = Supabase.instance.client;
+      final rows = await db.from('rides').select('id,driver_id,vehicle_id,pickup,destination,departure_at,seats_available,vehicle_type,fare,status');
+      final driverIds = rows.map((e) => e['driver_id'] as String).toSet().toList();
+      final rideIds = rows.map((e) => e['id'] as String).toList();
+      final vehicleIds = rows.map((e) => e['vehicle_id']).whereType<String>().toSet().toList();
+      final requests = rideIds.isEmpty ? <dynamic>[] : await db.from('ride_requests').select('ride_id,student_id,status').inFilter('ride_id', rideIds);
+      final studentIds = requests.map((e) => e['student_id'] as String).toSet().toList();
+      final students = studentIds.isEmpty ? <dynamic>[] : await db.from('profiles').select('id,full_name').inFilter('id', studentIds);
+      final drivers = driverIds.isEmpty ? <dynamic>[] : await db.from('profiles').select('id,full_name').inFilter('id', driverIds);
+      final vehicles = vehicleIds.isEmpty ? <dynamic>[] : await db.from('vehicles').select('id,make,model,plate_number,vehicle_type').inFilter('id', vehicleIds);
+      final driverMap = {for (final d in drivers) d['id']: d['full_name'] ?? 'Driver'};
+      final vehicleMap = {for (final v in vehicles) v['id']: v};
+      final studentMap = {for (final st in students) st['id']: st['full_name'] ?? 'Student'};
+      final studentByRide = <String, String>{};
+      for (final request in requests) { if (!studentByRide.containsKey(request['ride_id'])) studentByRide['${request['ride_id']}'] = '${studentMap[request['student_id']] ?? 'Student'}'; }
+      final loaded = <RideRecord>[];
+      for (final r in rows) {
+        final v = vehicleMap[r['vehicle_id']];
+        final dt = DateTime.tryParse('${r['departure_at']}')?.toLocal() ?? DateTime.now();
+        final raw = '${r['status']}'.toLowerCase();
+        final status = raw == 'completed' ? 'Completed' : (raw == 'cancelled' || raw == 'canceled') ? 'Cancelled' : (raw == 'in_progress' || raw == 'full') ? 'Active' : 'Upcoming';
+        loaded.add(RideRecord(id: '${r['id']}', studentName: studentByRide['${r['id']}'] ?? 'No student request', driverName: '${driverMap[r['driver_id']] ?? 'Driver'}', pickup: '${r['pickup']}', destination: '${r['destination']}', date: '${dt.month}/${dt.day}/${dt.year}', time: TimeOfDay.fromDateTime(dt).format(context), vehicle: v == null ? '${r['vehicle_type']}' : '${v['make'] ?? ''} ${v['model'] ?? v['vehicle_type'] ?? ''}'.trim(), plateNumber: '${v?['plate_number'] ?? 'N/A'}', passengers: (r['seats_available'] as num?)?.toInt() ?? 0, fare: (r['fare'] as num?)?.toDouble() ?? 0, status: status));
+      }
+      if (!mounted) return; setState(() { rides..clear()..addAll(loaded); _loading = false; _loadError = null; });
+    } catch (e) { if (!mounted) return; setState(() { _loading = false; _loadError = e.toString(); }); }
+  }
 
   @override
   void dispose() {
@@ -275,9 +217,11 @@ class _RideManagementPageState
 
     if (confirmed != true || !mounted) return;
 
-    setState(() {
-      ride.status = newStatus;
-    });
+    try {
+      final dbStatus = newStatus == 'Completed' ? 'completed' : newStatus == 'Cancelled' ? 'cancelled' : newStatus == 'Active' ? 'in_progress' : 'open';
+      await Supabase.instance.client.from('rides').update({'status': dbStatus}).eq('id', ride.id);
+      if (!mounted) return; setState(() { ride.status = newStatus; });
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not update ride: $e'))); return; }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -606,6 +550,8 @@ class _RideManagementPageState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (_loading) const LinearProgressIndicator(),
+                if (_loadError != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Database error: ${_loadError}', style: const TextStyle(color: Colors.red))),
 
                 const Text(
                   'Manage Rides',

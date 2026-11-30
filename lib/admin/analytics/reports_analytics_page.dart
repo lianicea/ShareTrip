@@ -1,5 +1,6 @@
 
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:flutter/services.dart';
 
 const Color analyticsPurple = Color(0xFF6935DC);
@@ -50,87 +51,30 @@ class _ReportsAnalyticsPageState
 
   String selectedPeriod = 'Last 7 Days';
 
-  // ==========================================
-  // DEMO USER STATISTICS
-  // ==========================================
+  int totalStudents = 0;
+  int totalDrivers = 0;
+  int verifiedDrivers = 0;
+  int pendingDrivers = 0;
+  final List<AnalyticsRide> rides = [];
+  bool _loading = true;
+  String? _loadError;
 
-  final int totalStudents = 3;
-  final int totalDrivers = 3;
-  final int verifiedDrivers = 1;
-  final int pendingDrivers = 2;
+  @override
+  void initState() { super.initState(); _loadAnalytics(); }
 
-  // ==========================================
-  // DEMO RIDE RECORDS
-  // Dates follow the November 2026 project demo.
-  // ==========================================
-
-  final List<AnalyticsRide> rides = [
-    AnalyticsRide(
-      id: 'RIDE-001',
-      studentName: 'Juan Dela Cruz',
-      driverName: 'Mark Santos',
-      pickup: 'CMDI Main Campus',
-      destination: 'Bay Public Market',
-      date: DateTime(2026, 11, 18),
-      status: 'Active',
-      fare: 45,
-    ),
-
-    AnalyticsRide(
-      id: 'RIDE-002',
-      studentName: 'Maria Reyes',
-      driverName: 'Carlo Mendoza',
-      pickup: 'Bay Public Market',
-      destination: 'CMDI Main Campus',
-      date: DateTime(2026, 11, 18),
-      status: 'Upcoming',
-      fare: 35,
-    ),
-
-    AnalyticsRide(
-      id: 'RIDE-003',
-      studentName: 'Ana Santos',
-      driverName: 'James Garcia',
-      pickup: 'CMDI Main Campus',
-      destination: 'Bay Church',
-      date: DateTime(2026, 11, 17),
-      status: 'Completed',
-      fare: 40,
-    ),
-
-    AnalyticsRide(
-      id: 'RIDE-004',
-      studentName: 'Peter Cruz',
-      driverName: 'Mark Santos',
-      pickup: 'Bay Public Market',
-      destination: 'CMDI Main Campus',
-      date: DateTime(2026, 11, 17),
-      status: 'Cancelled',
-      fare: 45,
-    ),
-
-    AnalyticsRide(
-      id: 'RIDE-005',
-      studentName: 'Sofia Garcia',
-      driverName: 'Carlo Mendoza',
-      pickup: 'CMDI Main Campus',
-      destination: 'Bay Church',
-      date: DateTime(2026, 11, 16),
-      status: 'Completed',
-      fare: 35,
-    ),
-
-    AnalyticsRide(
-      id: 'RIDE-006',
-      studentName: 'Daniel Reyes',
-      driverName: 'James Garcia',
-      pickup: 'CMDI Main Campus',
-      destination: 'Bay Public Market',
-      date: DateTime(2026, 11, 15),
-      status: 'Cancelled',
-      fare: 45,
-    ),
-  ];
+  Future<void> _loadAnalytics() async {
+    try { final db = Supabase.instance.client;
+      final profiles = await db.from('profiles').select('id,role');
+      final docs = await db.from('driver_documents').select('id,driver_id,status');
+      final rows = await db.from('rides').select('id,driver_id,pickup,destination,departure_at,status,fare');
+      final studentCount = profiles.where((p) => p['role'] == 'student').length;
+      final driverCount = profiles.where((p) => p['role'] == 'driver').length;
+      final approved = docs.where((d) => '${d['status']}'.toLowerCase() == 'approved').map((d) => d['driver_id']).toSet().length;
+      final pending = docs.where((d) => '${d['status']}'.toLowerCase() == 'pending').map((d) => d['driver_id']).toSet().length;
+      final loaded = rows.map<AnalyticsRide>((r) { final dt = DateTime.tryParse('${r['departure_at']}')?.toLocal() ?? DateTime.now(); final raw = '${r['status']}'.toLowerCase(); final st = raw == 'completed' ? 'Completed' : (raw == 'cancelled' || raw == 'canceled') ? 'Cancelled' : (raw == 'in_progress' || raw == 'full') ? 'Active' : 'Upcoming'; return AnalyticsRide(id: '${r['id']}', studentName: 'Student', driverName: 'Driver', pickup: '${r['pickup']}', destination: '${r['destination']}', date: dt, status: st, fare: (r['fare'] as num?)?.toDouble() ?? 0); }).toList();
+      if (!mounted) return; setState(() { totalStudents = studentCount; totalDrivers = driverCount; verifiedDrivers = approved; pendingDrivers = pending; rides..clear()..addAll(loaded); _loading = false; _loadError = null; });
+    } catch (e) { if (!mounted) return; setState(() { _loading = false; _loadError = e.toString(); }); }
+  }
 
   // ==========================================
   // DATE FILTER
@@ -429,6 +373,8 @@ class _ReportsAnalyticsPageState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (_loading) const LinearProgressIndicator(),
+                if (_loadError != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Database error: ${_loadError}', style: const TextStyle(color: Colors.red))),
 
                 const Text(
                   'System Analytics',
@@ -819,7 +765,7 @@ class _ReportsAnalyticsPageState
 
                 const Text(
                   'Exported CSV data can be pasted into Microsoft Excel. '
-                  'All figures currently use sample records.',
+                  'Figures are calculated from the records currently accessible in Supabase.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.grey,

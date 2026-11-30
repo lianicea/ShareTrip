@@ -1,5 +1,7 @@
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const Color verificationPurple = Color(0xFF6935DC);
 const Color verificationBackground = Color(0xFFF7F6FC);
@@ -19,6 +21,10 @@ class DriverApplication {
   final String vehicleModel;
   final String plateNumber;
   final String submittedDate;
+  final String documentType;
+  final String documentName;
+  final String storagePath;
+  final String mimeType;
 
   String status;
   String reviewNote;
@@ -34,6 +40,10 @@ class DriverApplication {
     required this.vehicleModel,
     required this.plateNumber,
     required this.submittedDate,
+    required this.documentType,
+    required this.documentName,
+    required this.storagePath,
+    required this.mimeType,
     this.status = 'Pending',
     this.reviewNote = '',
   });
@@ -71,67 +81,107 @@ class _DriverVerificationPageState
   String searchQuery = '';
 
   // ==========================================
-  // DEMO DRIVER APPLICATIONS
-  // ==========================================
+  final List<DriverApplication> applications = [];
+  bool _loading = true;
+  String? _loadError;
 
-  final List<DriverApplication> applications = [
-    DriverApplication(
-      id: 'DRV-001',
-      name: 'Mark Santos',
-      email: 'mark@example.com',
-      phone: '09123456782',
-      licenseNumber: 'N01-23-456789',
-      licenseExpiry: 'December 15, 2027',
-      vehicleType: 'Car',
-      vehicleModel: 'Toyota Vios 2022',
-      plateNumber: 'ABC 1234',
-      submittedDate: 'November 15, 2026',
-      status: 'Pending',
-    ),
+  @override
+  void initState() { super.initState(); _loadApplications(); }
 
-    DriverApplication(
-      id: 'DRV-002',
-      name: 'Carlo Mendoza',
-      email: 'carlo@example.com',
-      phone: '09123456783',
-      licenseNumber: 'N02-34-567891',
-      licenseExpiry: 'March 20, 2028',
-      vehicleType: 'Motorcycle',
-      vehicleModel: 'Honda Click 125i',
-      plateNumber: 'XYZ 5678',
-      submittedDate: 'November 16, 2026',
-      status: 'Pending',
-    ),
+  Future<void> _loadApplications() async {
+    try {
+      final db = Supabase.instance.client;
+      final docs = await db.from('driver_documents').select('id,driver_id,document_type,storage_path,original_filename,mime_type,status,review_notes,submitted_at');
+      final ids = docs.map((d) => d['driver_id'] as String).toSet().toList();
+      final profiles = ids.isEmpty ? <dynamic>[] : await db.from('profiles').select('id,full_name,email,details').inFilter('id', ids);
+      final vehicles = ids.isEmpty ? <dynamic>[] : await db.from('vehicles').select('driver_id,vehicle_type,make,model,plate_number').inFilter('driver_id', ids);
+      final pm = {for (final profile in profiles) profile['id']: profile};
+      final vm = {for (final vehicle in vehicles) vehicle['driver_id']: vehicle};
+      final loaded = <DriverApplication>[];
+      for (final doc in docs) {
+        final profile = pm[doc['driver_id']]; final vehicle = vm[doc['driver_id']];
+        final details = (profile?['details'] as Map?)?.cast<String,dynamic>() ?? {};
+        final raw = '${doc['status']}'.toLowerCase(); final status = raw == 'approved' ? 'Approved' : raw == 'rejected' ? 'Rejected' : 'Pending';
+        final dt = DateTime.tryParse('${doc['submitted_at']}')?.toLocal();
+        loaded.add(DriverApplication(id: '${doc['id']}', name: '${profile?['full_name'] ?? 'Driver'}', email: '${profile?['email'] ?? ''}', phone: '${details['phone'] ?? ''}', licenseNumber: '', licenseExpiry: '', vehicleType: '${vehicle?['vehicle_type'] ?? doc['document_type']}', vehicleModel: '${vehicle?['make'] ?? ''} ${vehicle?['model'] ?? ''}'.trim(), plateNumber: '${vehicle?['plate_number'] ?? ''}', submittedDate: dt?.toString().split(' ').first ?? '', documentType: '${doc['document_type'] ?? 'Document'}', documentName: '${doc['original_filename'] ?? 'Uploaded document'}', storagePath: '${doc['storage_path'] ?? ''}', mimeType: '${doc['mime_type'] ?? ''}', status: status, reviewNote: '${doc['review_notes'] ?? ''}'));
+      }
+      if (!mounted) return; setState(() { applications..clear()..addAll(loaded); _loading = false; _loadError = null; });
+    } catch (e) { if (!mounted) return; setState(() { _loading = false; _loadError = e.toString(); }); }
+  }
 
-    DriverApplication(
-      id: 'DRV-003',
-      name: 'James Garcia',
-      email: 'james@example.com',
-      phone: '09123456784',
-      licenseNumber: 'N03-45-678912',
-      licenseExpiry: 'June 10, 2027',
-      vehicleType: 'Car',
-      vehicleModel: 'Mitsubishi Mirage',
-      plateNumber: 'DEF 9012',
-      submittedDate: 'November 12, 2026',
-      status: 'Approved',
-    ),
+  Future<void> previewDocument(DriverApplication driver) async {
+    final path = driver.storagePath.trim();
+    if (path.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('This document has no Storage path.')),
+      );
+      return;
+    }
 
-    DriverApplication(
-      id: 'DRV-004',
-      name: 'Paul Reyes',
-      email: 'paul@example.com',
-      phone: '09123456785',
-      licenseNumber: 'N04-56-789123',
-      licenseExpiry: 'August 08, 2027',
-      vehicleType: 'Motorcycle',
-      vehicleModel: 'Yamaha Mio',
-      plateNumber: 'GHI 3456',
-      submittedDate: 'November 13, 2026',
-      status: 'Rejected',
-      reviewNote: 'Incomplete vehicle documents.',
-    ),
-  ];
+    try {
+      // The bucket is private. Generate a short-lived URL only after the
+      // authenticated admin requests a preview.
+      final signedUrl = await Supabase.instance.client.storage
+          .from('driver-documents')
+          .createSignedUrl(path, 600);
+      if (!mounted) return;
+
+      final mime = driver.mimeType.toLowerCase();
+      final name = driver.documentName.toLowerCase();
+      final isImage = mime.startsWith('image/') ||
+          name.endsWith('.png') || name.endsWith('.jpg') ||
+          name.endsWith('.jpeg') || name.endsWith('.webp');
+      final isPdf = mime == 'application/pdf' || name.endsWith('.pdf');
+
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(driver.documentName, maxLines: 2, overflow: TextOverflow.ellipsis),
+          content: SizedBox(
+            width: 560,
+            child: isImage
+                ? InteractiveViewer(
+                    child: Image.network(
+                      signedUrl,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => const Padding(
+                        padding: EdgeInsets.all(20),
+                        child: Text('Unable to load this image. Check the Storage path and bucket policy.'),
+                      ),
+                    ),
+                  )
+                : SelectableText(
+                    isPdf
+                        ? 'A secure PDF preview link was generated. Copy the temporary link below and open it in a new browser tab. It expires in 10 minutes.\n\n$signedUrl'
+                        : 'Preview is not available for this file type ($mime). You can copy the temporary signed link below.\n\n$signedUrl',
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: signedUrl));
+                if (dialogContext.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Temporary document link copied.')),
+                  );
+                }
+              },
+              child: const Text('Copy secure link'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not generate document preview: $e')),
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -275,17 +325,12 @@ class _DriverVerificationPageState
 
     if (result == null || !mounted) return;
 
-    setState(() {
-      if (result == 'approve') {
-        driver.status = 'Approved';
-        driver.reviewNote = '';
-      } else {
-        driver.status = 'Rejected';
-        driver.reviewNote = reason.isEmpty
-            ? 'No reason provided.'
-            : reason;
-      }
-    });
+    final nextStatus = result == 'approve' ? 'approved' : 'rejected';
+    final note = result == 'approve' ? null : (reason.isEmpty ? 'No reason provided.' : reason);
+    try {
+      await Supabase.instance.client.from('driver_documents').update({'status': nextStatus, 'review_notes': note, 'reviewed_at': DateTime.now().toUtc().toIso8601String(), 'reviewed_by': Supabase.instance.client.auth.currentUser?.id}).eq('id', driver.id);
+      if (!mounted) return; setState(() { driver.status = result == 'approve' ? 'Approved' : 'Rejected'; driver.reviewNote = note ?? ''; });
+    } catch (e) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Review update failed: $e'))); return; }
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -412,27 +457,17 @@ class _DriverVerificationPageState
 
                   const Divider(),
 
-                  // LICENSE DETAILS
+                  // DOCUMENT INFORMATION
 
                   const Text(
-                    'Driver License Information',
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
-                    ),
+                    'Document Information',
+                    style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                   ),
 
                   const SizedBox(height: 10),
 
-                  _DetailRow(
-                    label: 'License Number',
-                    value: driver.licenseNumber,
-                  ),
-
-                  _DetailRow(
-                    label: 'License Expiration',
-                    value: driver.licenseExpiry,
-                  ),
+                  _DetailRow(label: 'Document Type', value: driver.documentType),
+                  _DetailRow(label: 'Uploaded File', value: driver.documentName),
 
                   const SizedBox(height: 15),
 
@@ -481,27 +516,25 @@ class _DriverVerificationPageState
 
                   const SizedBox(height: 10),
 
-                  const _DocumentPlaceholder(
-                    icon: Icons.badge_outlined,
-                    title: "Driver's License",
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(color: verificationBackground, borderRadius: BorderRadius.circular(10)),
+                    child: Row(children: [
+                      const Icon(Icons.insert_drive_file_outlined, color: verificationPurple),
+                      const SizedBox(width: 10),
+                      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(driver.documentType, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12)),
+                        Text(driver.documentName, style: const TextStyle(color: Colors.grey, fontSize: 11), overflow: TextOverflow.ellipsis),
+                      ])),
+                      IconButton(
+                        tooltip: 'Preview document',
+                        icon: const Icon(Icons.visibility_outlined, color: verificationPurple),
+                        onPressed: () => previewDocument(driver),
+                      ),
+                    ]),
                   ),
-
-                  const SizedBox(height: 8),
-
-                  const _DocumentPlaceholder(
-                    icon: Icons.description_outlined,
-                    title: 'Vehicle OR/CR',
-                  ),
-
                   const SizedBox(height: 6),
-
-                  const Text(
-                    'Demo only: actual document files are not connected yet.',
-                    style: TextStyle(
-                      color: Colors.grey,
-                      fontSize: 10,
-                    ),
-                  ),
+                  const Text('Preview uses a temporary signed URL from the private driver-documents bucket.', style: TextStyle(color: Colors.grey, fontSize: 10)),
 
                   if (driver.status == 'Rejected' &&
                       driver.reviewNote.isNotEmpty) ...[
@@ -615,6 +648,8 @@ class _DriverVerificationPageState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (_loading) const LinearProgressIndicator(),
+                if (_loadError != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Database error: ${_loadError}', style: const TextStyle(color: Colors.red))),
                 const Text(
                   'Driver Applications',
                   style: TextStyle(
@@ -1244,7 +1279,7 @@ class _DocumentPlaceholder extends StatelessWidget {
                 const SizedBox(height: 3),
 
                 const Text(
-                  'Demo document placeholder',
+                  'Document submitted',
                   style: TextStyle(
                     color: Colors.grey,
                     fontSize: 10,
